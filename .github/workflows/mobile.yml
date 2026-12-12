@@ -1,0 +1,88 @@
+name: Android global
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      live:
+        type: boolean
+        default: false
+        description: "Signed Play bundle with production IDs (after audience and privacy review)"
+permissions:
+  contents: read
+jobs:
+  mobile:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      LIVE: ${{ inputs.live || false }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Install Godot and Android template
+        run: |
+          base=https://github.com/godotengine/godot/releases/download/4.6.1-stable
+          curl -fsSL --retry 3 "$base/Godot_v4.6.1-stable_linux.x86_64.zip" -o /tmp/g.zip
+          unzip -q /tmp/g.zip -d /tmp
+          sudo install /tmp/Godot_v4.6.1-stable_linux.x86_64 /usr/local/bin/godot
+          curl -fsSL --retry 3 "$base/Godot_v4.6.1-stable_export_templates.tpz" -o /tmp/t.zip
+          target=~/.local/share/godot/export_templates/4.6.1.stable
+          mkdir -p "$target" ~/.config/godot android/build build
+          unzip -jq /tmp/t.zip templates/android_source.zip -d "$target"
+          unzip -q "$target/android_source.zip" -d android/build
+          chmod +x android/build/gradlew
+          echo '4.6.1.stable' > android/.build_version
+          touch android/.gdignore
+          keytool -genkeypair -keystore /tmp/debug.keystore -alias androiddebugkey -storepass android -keypass android -keyalg RSA -validity 10000 -dname 'CN=Android Debug,O=Android,C=US'
+          cat > ~/.config/godot/editor_settings-4.6.tres <<SETTINGS
+          [gd_resource type="EditorSettings" format=3]
+          [resource]
+          export/android/android_sdk_path = "$ANDROID_HOME"
+          export/android/java_sdk_path = "$JAVA_HOME"
+          export/android/debug_keystore = "/tmp/debug.keystore"
+          export/android/debug_keystore_user = "androiddebugkey"
+          export/android/debug_keystore_pass = "android"
+          SETTINGS
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-36' 'build-tools;36.0.0'
+      - name: Prepare Gradle and test
+        env:
+          ADMOB_APP_ID: ${{ vars.ADMOB_APP_ID }}
+          ADMOB_UNIT_ID: ${{ vars.ADMOB_UNIT_ID }}
+        run: |
+          python3 .github/mobile/prepare.py
+          godot --headless --import
+          godot --headless -s test.gd
+          SLIME_TEST=1 XDG_DATA_HOME="$(mktemp -d)" timeout 60 godot --headless -s play_test.gd | tee /tmp/sim
+          grep -q '^PASS' /tmp/sim
+      - name: Test APK
+        if: env.LIVE != 'true'
+        run: |
+          godot --headless --export-debug Android build/SlimeTide.apk
+          test -s build/SlimeTide.apk
+      - name: Play bundle
+        env:
+          KEY_B64: ${{ secrets.UPLOAD_KEY_B64 }}
+          GODOT_ANDROID_KEYSTORE_RELEASE_USER: ${{ secrets.UPLOAD_ALIAS }}
+          GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD: ${{ secrets.UPLOAD_PASSWORD }}
+        run: |
+          sed -i 's/export_format=0/export_format=1/' export_presets.cfg
+          if [ "$LIVE" = true ]; then
+            test -n "$KEY_B64" && test -n "$GODOT_ANDROID_KEYSTORE_RELEASE_USER" && test -n "$GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD" || exit 1
+            export GODOT_ANDROID_KEYSTORE_RELEASE="$RUNNER_TEMP/upload.jks"
+            echo "$KEY_B64" | base64 -d > "$GODOT_ANDROID_KEYSTORE_RELEASE"
+            godot --headless --export-release Android build/SlimeTide.aab
+            jarsigner -verify build/SlimeTide.aab | grep 'jar verified'
+          else
+            godot --headless --export-debug Android build/TestOnly.aab
+          fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: SlimeTide-global-${{ github.run_number }}
+          path: |
+            build/*.apk
+            build/*.aab
+          if-no-files-found: warn

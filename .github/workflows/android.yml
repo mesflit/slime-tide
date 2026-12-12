@@ -23,7 +23,11 @@ jobs:
       - name: Export APK
         run: |
           mkdir -p build
-          godot --headless --export-debug Android build/SlimeTide.apk
+          ls -l /root/.local/share/godot/export_templates/4.4.1.stable/android*
+          ls -l "$ANDROID_HOME/build-tools"
+          java -version
+          sed -i '/^gradle_build\/export_format/i custom_template/debug="/root/.local/share/godot/export_templates/4.4.1.stable/android_debug.apk"\ncustom_template/release="/root/.local/share/godot/export_templates/4.4.1.stable/android_release.apk"' export_presets.cfg
+          godot --headless --verbose --export-debug Android build/SlimeTide.apk
           test -s build/SlimeTide.apk
       - uses: actions/upload-artifact@v4
         with:

@@ -42,3 +42,9 @@ Atölyede oyun içi altın harcayarak yeni bir görünüm üretirsiniz. Her sat�
 | 1000 | 0 | 0 | 0 | 60 | 40 |
 
 Renkler, desen ve akış hızı her üretimde yeniden hesaplanır. Sade görünümde renk geçişi, Nadir sınıfta hareket, Destansı sınıfta parlama, Efsanevi sınıfta yıldızlar ve Kozmik sınıfta dönen gökkuşağı efekti eklenir. Görünümler kapı matematiğini değiştirmez. Klasik görünümler ve üretilenler koleksiyondan yeniden seçilebilir.
+
+## 0.4.0 • Gelgit
+
+Üç sarı damla toplayınca ekrandaki Gelgit düğmesine dokunun veya boşluk tuşuna basın. Bir sonraki üç damla sırasında engellere doğru sürün. Her kırılan engel 8 altın ve mevcut miktarın %5'i kadar (en az 3 birim) slime verir. Kapılardaki işlemler devam eder. Kazandığınız bölümlerde toplam 10 engel kırınca altın taç otomatik takılır.
+
+Dikenler %18, alçak pres %26, dönen silindir %14, girdap %10 kaybettirir. Pres kalktığında altından geçebilirsiniz. Silindir yana iter, girdap yavaşlatır. Çarpışmayı slime'ın başı belirler. Ekranın dışına uzayan kuyruk engellere takılmaz.

@@ -53,6 +53,18 @@ var speed = 0.0
 var shake = 0.0
 var progress = ProgressBar.new()
 var combo
+var tail_length = 3.35
+var faces = []
+var crown = Node3D.new()
+var charge = 0
+var tide = 0
+var broken = 0
+var broken_total = 0
+var pulse = 1.0
+var breaker = Node3D.new()
+var teeth = []
+var pearls = []
+var power = Button.new()
 var eyes = Node3D.new()
 var shadow
 var quiet = Button.new()
@@ -65,6 +77,7 @@ var themes = [
 func _ready():
 	var cfg = ConfigFile.new()
 	if cfg.load("user://tide.cfg") == OK:
+		broken_total = cfg.get_value("game","broken",0)
 		level = cfg.get_value("game","level",1)
 		coins = cfg.get_value("game","coins",0)
 		owned = cfg.get_value("game","owned",[0])
@@ -124,7 +137,7 @@ func _ready():
 	slime.rim = 0.65
 	wave.add_child(eyes)
 	shadow = shape(self,Vector3.ZERO,Vector3.ONE,Color(0.08,0.12,0.34,0.22),2)
-	for i in range(18):
+	for i in range(46):
 		bands.append(slime.duplicate())
 		trail.append(0.0)
 		blobs.append(shape(wave,Vector3.ZERO,Vector3.ONE,slime,1))
@@ -134,14 +147,89 @@ func _ready():
 		foam.append(shape(wave,Vector3.ZERO,Vector3.ONE,Color("ebffff"),1))
 	for i in range(10):
 		sparks.append(shape(wave,Vector3.ZERO,Vector3.ONE,Color("fff4ab"),1))
-	for side in [-1,1]:
-		shape(eyes,Vector3(side*0.33,1.15,0.55),Vector3(0.27,0.36,0.24),INK,1)
-		shape(eyes,Vector3(side*0.33,1.23,0.65),Vector3.ONE*0.1,Color.WHITE,1)
+	make_face()
+	wave.add_child(breaker)
+	for j in range(9):
+		teeth.append(shape(breaker,Vector3((j-4)*0.115,0,0),Vector3(0.21,0.8,1),Color("ffce38"),1))
+	for j in range(3):
+		pearls.append(shape(wave,Vector3.ZERO,Vector3.ONE*0.29,Color("ffc612"),1))
+	ui.add_child(power)
+	power.focus_mode = Control.FOCUS_NONE
+	power.anchor_left = 0.5
+	power.anchor_top = 1
+	power.offset_left = -160
+	power.offset_top = -122
+	power.size = Vector2(320,78)
+	power.add_theme_font_size_override("font_size",24)
+	power.pressed.connect(activate_tide)
 	reset()
 	menu()
 
+func make_face():
+	for side in [-1,1]:
+		var socket = Node3D.new()
+		eyes.add_child(socket)
+		socket.rotation.x = -0.58
+		shape(socket,Vector3.ZERO,Vector3(0.72,0.86,0.65),Color.WHITE,1)
+		var pupil = Node3D.new()
+		socket.add_child(pupil)
+		shape(pupil,Vector3.ZERO,Vector3(0.51,0.61,0.26),Color("285582"),1)
+		shape(pupil,Vector3(0,0.024,0.054),Vector3(0.43,0.52,0.24),Color("0d1234"),1)
+		shape(pupil,Vector3(-0.078,0.13,0.16),Vector3.ONE*0.145,Color.WHITE,1)
+		shape(pupil,Vector3(0.085,-0.072,0.17),Vector3.ONE*0.068,Color.WHITE,1)
+		shape(socket,Vector3(side*0.25,-0.33,0.12),Vector3(0.28,0.105,0.1),Color("ff8fac"),1)
+		faces.append([socket,pupil,Vector2.ZERO,Vector2.ZERO,side])
+	eyes.add_child(crown)
+	crown.position = Vector3(0,2.04,0.28)
+	var gold = Color("ffbd19")
+	shape(crown,Vector3.ZERO,Vector3(0.93,0.2,0.93),gold,2)
+	for j in range(6):
+		var a = j*TAU/6
+		var pin = shape(crown,Vector3(0.35*cos(a),0.2,0.35*sin(a)),Vector3(0.31,0.42,0.31),gold,2)
+		pin.mesh.top_radius = 0.025
+		shape(crown,pin.position+Vector3.UP*0.21,Vector3.ONE*0.12,Color("fe366d"),1)
+
+func update_face(dt):
+	var blink = 1.0-0.93*maxf(0,1-absf(fmod(time,3.85)-3.66)/0.105)
+	for eye in faces:
+		var side = eye[4]
+		var goal = Vector2(-velocity*0.009,0.048*sin(roll*2+side*0.6)-impulse*0.031)
+		eye[3] += ((goal-eye[2])*(146+side*14)-eye[3]*12)*dt
+		eye[2] = (eye[2]+eye[3]*dt).limit_length(0.24)
+		eye[0].position = Vector3(side*0.39+eye[2].x,1.35+eye[2].y,0.73)
+		eye[0].scale.y = blink
+		eye[1].position = Vector3(clampf(velocity*0.012,-0.096,0.096),-eye[2].y*0.34,0.27)
+	crown.visible = broken_total>=10
+	crown.rotation.z = sin(roll)*0.085
+
+func activate_tide():
+	if mode!="run" or charge<3 or tide>0 or index>=gates.size() or (index==gates.size()-1 and not pickups[index][0].visible):
+		return
+	charge = 0
+	tide = mini(3,gates.size()-index-int(not pickups[index][0].visible))
+	pulse = 0.0
+	audio.play("splash",1.25,0)
+	shake = 0.12
+	update_hud()
+
+func animate_tide(dt):
+	pulse = minf(1.0,pulse+dt*1.75)
+	for j in range(pearls.size()):
+		var bead = pearls[j]
+		bead.visible = j<charge and mode=="run"
+		var segment = blobs[clampi(roundi((1.55+j*0.67)*45/tail_length),0,45)]
+		bead.position = segment.position+Vector3(0,segment.scale.y*0.5+0.13,0)
+	var active = tide>0 and mode=="run"
+	breaker.visible = active
+	if active:
+		breaker.position = Vector3(0,0.65+0.15*sin(roll),lerpf(tail_length,-1.0,pulse))
+		breaker.scale = Vector3(3.3,1.4,0.65)
+		for i in range(teeth.size()):
+			teeth[i].position.y = 0.38+0.32*sin(i+roll*2)
+
 func save_game():
 	var cfg = ConfigFile.new()
+	cfg.set_value("game","broken",broken_total)
 	cfg.set_value("game","level",level)
 	cfg.set_value("game","coins",coins)
 	cfg.set_value("game","owned",owned)
@@ -203,6 +291,11 @@ func reset():
 	streams.clear()
 	particles.clear()
 	trail.fill(0.0)
+	tail_length = 3.35
+	tide = 0
+	charge = 0
+	broken = 0
+	breaker.hide()
 	velocity = 0
 	bounce = 0
 	impulse = 0
@@ -314,6 +407,7 @@ func clear_panel():
 	progress.visible = hud.visible
 	combo.visible = hud.visible
 	value_label.visible = hud.visible
+	power.visible = hud.visible and index<gates.size()
 
 func menu():
 	mode = "menu"
@@ -439,7 +533,7 @@ func animate_skin():
 	if data!=null:
 		var phase = time*data.rate
 		for i in range(bands.size()):
-			var t = i/17.0
+			var t = float(i)/(bands.size()-1)
 			var f = t
 			if data.rank>=1:
 				f = 0.5+0.5*sin(phase*2+t*(4+data.pattern))
@@ -469,11 +563,21 @@ func update_hud():
 	hud.text = "Bölüm %d    •    Hedef %d    •    %d/%d" % [level,course.goal,index,course.rows.size()]
 	value_label.text = str(amount)
 	progress.value = minf(100,100.0*amount/course.goal)
-	combo.text = "Seri ×%d   •   +%d altın" % [streak,bonus] if bonus else ("Sarıları topla • Dikenlerden kaç" if level>1 else "Sarı damlaları topla")
+	combo.text = "Seri ×%d   •   +%d altın" % [streak,bonus] if bonus else "3 damla topla, Gelgit ile engelleri kır"
+	power.visible = mode=="run" and index<gates.size() and (index<gates.size()-1 or pickups[index][0].visible)
+	power.disabled = charge<3 or tide>0
+	power.text = "GELGİT  %d/3" % charge
+	if charge==3:
+		power.text = "GELGİTİ BAŞLAT!"
+	if tide>0:
+		power.text = "ENGELLERİ KIR  •  %d" % tide
+	power.modulate = Color("ffe265") if tide>0 or charge==3 else Color.WHITE
 
 func _input(event):
 	if mode != "run":
 		return
+	if event.is_action_pressed("ui_accept"):
+		activate_tide()
 	if event is InputEventScreenDrag or (event is InputEventMouseMotion and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)):
 		if event.device != -1:
 			destination = clampf(destination+event.relative.x*0.024,-2.6,2.6)
@@ -500,13 +604,67 @@ func make_pickup(j):
 	var hazard = Node3D.new()
 	track.add_child(hazard)
 	hazard.position = Vector3(-2*side,0,root.position.z)
-	hazard.visible = level>=2 and (j%2==1 or level>=5)
+	hazard.visible = (level>1 or j>=3) and (j%3!=0 or level>=5)
+	var kind = (j+level)%4
+	var moving = Node3D.new()
+	hazard.add_child(moving)
 	if hazard.visible:
-		shape(hazard,Vector3(0,0.05,0),Vector3(1.72,0.12,0.9),INK)
-		for i in range(3):
-			var spike = shape(hazard,Vector3((i-1)*0.54,0.58,0),Vector3(0.58,1.05,0.58),Color("ff2350"),2)
-			spike.mesh.top_radius = 0
-	pickups.append([root,hazard])
+		var red = Color("f33457")
+		var amber = Color("ff882c")
+		shape(hazard,Vector3(0,0.045,0),Vector3(1.78,0.09,1.08),INK)
+		match kind:
+			0:
+				for i in range(3):
+					var spike = shape(moving,Vector3((i-1)*0.54,0.58,0),Vector3(0.58,1.05,0.58),red,2)
+					spike.mesh.top_radius = 0
+			1:
+				shape(moving,Vector3.ZERO,Vector3(1.68,0.83,0.8),amber)
+				for x in [-0.52,0,0.52]:
+					shape(moving,Vector3(x,0,0.41),Vector3(0.22,0.8,0.03),INK).rotation.z = -0.28
+			2:
+				moving.position.y = 0.7
+				shape(moving,Vector3.ZERO,Vector3(1.12,1.64,1.12),red,2).rotation.z = PI/2
+				for k in range(6):
+					var a = TAU*k/6
+					shape(moving,Vector3(0,0.54*cos(a),0.54*sin(a)),Vector3(1.7,0.14,0.14),Color("ffda49")).rotation.x = a
+			3:
+				shape(moving,Vector3(0,0.12,0),Vector3(1.82,0.15,1.82),Color("5621ad"),2)
+				for k in range(9):
+					var a = k*0.96
+					shape(moving,Vector3(sin(a)*k*0.09,0.25,cos(a)*k*0.09),Vector3.ONE*(0.13+k*0.023),Color("ff6ed9"),1)
+	pickups.append([root,hazard,kind,moving])
+
+func move_hazard(j):
+	var pair = pickups[j]
+	if not pair[1].visible:
+		return
+	var phase = time*3+j
+	match pair[2]:
+		1: pair[3].position.y = 0.51+1.27*(1+sin(phase))
+		2:
+			pair[1].position.x = signf(pair[1].position.x)*(2.1+0.48*sin(phase))
+			pair[3].rotation.x = phase*2
+		3: pair[3].rotation.y = -phase*2.4
+
+func hit_hazard(pair):
+	if tide>0:
+		pair[1].hide()
+		broken += 1
+		amount += maxi(3,ceili(amount*0.05))
+		bonus += 8
+		burst(pair[1].position+Vector3.UP,18,true)
+		audio.play("splash",1.5)
+		feedback(true)
+		return
+	var loss = [0.18,0.26,0.14,0.10][pair[2]]
+	amount = maxi(0,amount-ceili(amount*loss))
+	if pair[2]==2:
+		velocity = -signf(wave.position.x)*13
+	elif pair[2]==3:
+		speed = 3.3
+	feedback(false)
+	if amount==0:
+		finish(false)
 
 func burst(pos,n,gold=false):
 	for i in range(n):
@@ -544,6 +702,8 @@ func collect():
 	gem.hide()
 	if absf(wave.position.x-gem.position.x)<0.97:
 		streak += 1
+		if tide==0:
+			charge = mini(3,charge+1)
 		bonus += mini(5,streak)
 		amount += 2
 		burst(gem.position,8,true)
@@ -552,10 +712,10 @@ func collect():
 	else:
 		streak = 0
 		if pair[1].visible and absf(wave.position.x-pair[1].position.x)<0.95:
-			amount = maxi(0,amount-ceili(amount*0.18))
-			feedback(false)
-			if amount == 0:
-				finish(false)
+			if tide>0 or pair[2]!=1 or pair[3].position.y<1.95:
+				hit_hazard(pair)
+	if tide>0:
+		tide -= 1
 	update_hud()
 
 func finish(won):
@@ -566,12 +726,15 @@ func finish(won):
 	label(panel,("TAŞTI!" if extra else "HARİKA!") if won else "TEKRAR DENE",49,-315)
 	label(panel,"%d / %d" % [amount,course.goal],36,-240)
 	if won:
+		var unlocked = broken_total<10 and broken_total+broken>=10
+		broken_total += broken
 		coins += reward
 		level += 1
 		save_game()
 		label(panel,"+%d altın" % reward,29,-178)
 		if extra:
 			label(panel,"Fazla slime  +%d" % extra,22,-129)
+		label(panel,"TAÇ AÇILDI!" if unlocked else ("Taç için %d/10 engel" % broken_total if broken_total<10 else "Kırılan engel: %d" % broken),22,122)
 		audio.play("chime",1.5)
 	else:
 		audio.play("drop",0.7)
@@ -687,20 +850,26 @@ func animate_slime(dt):
 	size_factor = lerpf(size_factor,clampf(pow(amount/20.0,0.32),0.65,1.65),dt*7)
 	var squash = clampf(1+bounce+0.045*sin(time*7),0.67,1.42)
 	var height = squash*(0.8+0.2*size_factor)
+	var desired = 3.35+3.2*log(maxf(1,amount/20.0))
+	if mode=="pour":
+		desired = 0.8
+	tail_length = lerpf(tail_length,desired,1-exp(-dt*4))
 	eyes.scale = Vector3(1,height,1)
 	roll_wave(dt,height,squash)
+	update_face(dt)
+	animate_tide(dt)
 	shadow.position = wave.position+Vector3(0,0.022,0.45)
 	shadow.scale = Vector3(2.45*size_factor,0.018,3.2)
 	for i in range(blobs.size()):
-		var u = i/17.0
-		var ripple = sin(roll+i*0.52)
+		var u = float(i)/(blobs.size()-1)
+		var ripple = sin(roll+u*tail_length*2.4)
 		var previous = wave.position.x if i==0 else trail[i-1]
-		trail[i] = lerpf(trail[i],previous,1-exp(-dt*35))
+		trail[i] = lerpf(trail[i],previous,1-exp(-dt*maxf(12,45*speed/tail_length)))
 		var r = sqrt(1-u*0.97)
-		var y = (1.22*exp(-u*5)+0.38+0.22*ripple)*height
-		var offset = clampf(trail[i]-wave.position.x,-u*4,u*4)
-		blobs[i].position = Vector3(offset+0.13*u*ripple,0.42*y,3.35*u+0.13*cos(roll+i*0.52))
-		blobs[i].scale = Vector3((2.18+0.16*ripple)*r*size_factor/sqrt(squash),y,1.9*r)
+		var y = (1.22*exp(-u*tail_length*1.5)+0.38+0.22*ripple)*height
+		var offset = clampf(trail[i]-wave.position.x,-u*tail_length,u*tail_length)
+		blobs[i].position = Vector3(offset+0.13*u*ripple,0.42*y,tail_length*u+0.10*cos(roll+u*tail_length*2.4))
+		blobs[i].scale = Vector3((2.18+0.16*ripple)*r*size_factor/sqrt(squash),y,maxf(1.9*r,tail_length/26.0))
 
 func _process(delta):
 	var dt = minf(delta,0.05)
@@ -714,6 +883,7 @@ func _process(delta):
 		animate_skin()
 	animate_drops(dt)
 	for i in range(index,mini(index+3,pickups.size())):
+		move_hazard(i)
 		var gem = pickups[i][0]
 		gem.position.y = 0.85+0.12*sin(time*4+i)
 		gem.rotation.y = 0.55*sin(time*3)
@@ -723,4 +893,4 @@ func _process(delta):
 	var zoom = smoothstep(0,1.6,pouring) if mode in ["pour","result"] and amount>0 else 0.0
 	camera.position = Vector3(wave.position.x*0.13+shake*sin(time*75),9-zoom*1.3+shake*cos(time*69),9-distance-zoom*4)
 	camera.fov = lerpf(camera.fov,65+speed*0.42-zoom*9,dt*5)
-	value_label.position = camera.unproject_position(wave.position+Vector3(0,2.48,0))-Vector2(265,45)
+	value_label.position = camera.unproject_position(wave.position+Vector3(0,2.92,0))-Vector2(265,45)

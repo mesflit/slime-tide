@@ -84,6 +84,58 @@ func simulate():
 	root.add_child(game)
 	assert(game.skin==9 and game.skin_name(9)==old_name and game.owned==[0,3] and game.coins==0)
 	print("SKINS PASS")
+	game.level = 8
+	game.start()
+	game.amount = 75
+	game._process(1.0/60)
+	game.mode = "menu"
+	game.velocity = 9
+	for frame in range(100):
+		game.animate_slime(1.0/60)
+	assert(game.faces.size()==2 and game.faces[0][2].x<0)
+	var tip = game.camera.unproject_position(game.blobs.back().global_position)
+	print("Tail tip ",tip," viewport ",root.size)
+	assert(game.tail_length>7 and not game.camera.is_position_in_frustum(game.blobs.back().global_position))
+	game.mode = "run"
+	game.amount = 20
+	for i in range(4):
+		game.index = i
+		var hazard = game.pickups[i]
+		assert(hazard[2]==i)
+		if i==1:
+			hazard[3].position.y = 0.55
+		game.wave.position.x = hazard[1].position.x
+		var old_amount = game.amount
+		game.collect()
+		assert(game.amount<old_amount)
+	game.start()
+	game.index = 1
+	game.pickups[1][3].position.y = 2.8
+	game.wave.position.x = game.pickups[1][1].position.x
+	game.collect()
+	assert(game.amount==20)
+	game.start()
+	for i in range(3):
+		game.index = i
+		game.wave.position.x = game.pickups[i][0].position.x
+		game.collect()
+	game.activate_tide()
+	assert(game.charge==0 and game.tide==3)
+	for i in range(3,6):
+		game.index = i
+		game.wave.position.x = game.pickups[i][1].position.x
+		game.collect()
+		assert(not game.pickups[i][1].visible)
+	assert(game.broken==3 and game.tide==0 and game.amount==35 and game.bonus==30)
+	game.broken_total = 7
+	game.amount = game.course.goal
+	game.finish(true)
+	game.back()
+	game.animate_slime(0.016)
+	assert(game.crown.visible)
+	print("TIDE PASS")
+	var saved = ConfigFile.new()
+	assert(saved.load("user://tide.cfg")==OK and saved.get_value("game","broken")==10)
 	game.queue_free()
 	await process_frame
 	await create_timer(0.6).timeout

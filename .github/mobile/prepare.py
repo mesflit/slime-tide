@@ -8,12 +8,14 @@ if not re.fullmatch(r'ca-app-pub-\d{16}~\d{10}',appid) or not re.fullmatch(r'ca-
     raise SystemExit('Missing or malformed AdMob IDs')
 if live and ('3940256099942544' in appid+unit or appid[:27]!=unit[:27]):
     raise SystemExit('Check live IDs')
-manifest = base/'AndroidManifest.xml'
+print(list(base.rglob('AndroidManifest.xml')))
+manifest = base/'src/main/AndroidManifest.xml'
+if not manifest.exists(): manifest = base/'AndroidManifest.xml'
 txt = manifest.read_text()
 txt,n = re.subn(r'(<application\b[^>]*>)',r'\1\n<meta-data android:name="com.google.android.gms.ads.APPLICATION_ID" android:value="'+appid+'"/>',txt,count=1)
 assert n==1
 manifest.write_text(txt)
-java = base/'src/com/mesflit/tide/TideAds.java'
+java = (base/'src/main/java' if (base/'src/main').is_dir() else base/'src')/'com/mesflit/tide/TideAds.java'
 java.parent.mkdir(parents=True,exist_ok=True)
 java.write_text(P('.github/mobile/TideAds.java').read_text().replace('UNIT_ID',unit))
 with (base/'build.gradle').open('a') as f:

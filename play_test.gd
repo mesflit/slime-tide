@@ -9,6 +9,15 @@ func simulate():
 	var game = load("res://main.tscn").instantiate()
 	root.add_child(game)
 	game.set_process(false)
+	var high = -INF
+	var low = INF
+	for step in range(120):
+		game._process(1.0/60)
+		var lip = game.crest.back().position
+		assert(lip.is_finite() and lip.z<0)
+		high = maxf(high,lip.y)
+		low = minf(low,lip.y)
+	assert(high-low>0.4)
 	for lvl in [1,2,5,16,100,2001]:
 		game.level = lvl
 		game.start()

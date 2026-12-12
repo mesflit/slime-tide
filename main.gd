@@ -9,6 +9,9 @@ const Skins = preload("res://skins.gd")
 var collection = []
 var bands = []
 var sparks = []
+var crest = []
+var foam = []
+var roll = 0.0
 var level = 1
 var coins = 0
 var owned = [0]
@@ -125,6 +128,10 @@ func _ready():
 		bands.append(slime.duplicate())
 		trail.append(0.0)
 		blobs.append(shape(wave,Vector3.ZERO,Vector3.ONE,slime,1))
+	for i in range(12):
+		crest.append(shape(wave,Vector3.ZERO,Vector3.ONE,slime,1))
+	for i in range(22):
+		foam.append(shape(wave,Vector3.ZERO,Vector3.ONE,Color("ebffff"),1))
 	for i in range(10):
 		sparks.append(shape(wave,Vector3.ZERO,Vector3.ONE,Color("fff4ab"),1))
 	for side in [-1,1]:
@@ -413,6 +420,8 @@ func apply_skin():
 	var classic_skin = skin<COLORS.size()
 	for i in range(blobs.size()):
 		blobs[i].material_override = slime if classic_skin else bands[i]
+	for i in range(crest.size()):
+		crest[i].material_override = slime if classic_skin else bands[i]
 	if classic_skin:
 		slime.albedo_color = Color(COLORS[skin])
 	else:
@@ -642,6 +651,36 @@ func pour_step(dt):
 		wave.hide()
 		finish(amount>=course.goal)
 
+# The crest curls toward -Z. Foam travels up the back and over the lip.
+func roll_wave(dt,height,squash):
+	var pace = speed if mode=="run" else 3.0
+	roll = fposmod(roll+dt*(2.3+0.44*pace),TAU*2)
+	var lift = 0.5+0.5*sin(roll)
+	var radius = 0.61+0.15*lift
+	var breadth = size_factor/sqrt(squash)
+	var bank = clampf(-velocity*0.012,-0.19,0.19)
+	var end = 2.85+1.13*lift
+	for i in range(crest.size()):
+		var u = i/float(crest.size()-1)
+		var a = lerpf(-1.3,end,u)
+		var size_x = breadth*(2.08-0.76*u*u)
+		var thickness = 0.86-0.43*u
+		var segment = crest[i]
+		segment.position = Vector3(-bank*u, (1.02+radius*sin(a))*height, radius*cos(a)-0.42)
+		segment.rotation = Vector3(a,0,bank)
+		segment.scale = Vector3(size_x,thickness,thickness*1.16)
+	for i in range(foam.size()):
+		var u = fposmod(roll/TAU+i*0.381966,1.0)
+		var a = lerpf(-0.52,3.65,u)
+		var across = sin(i*13.5)*0.82
+		var edge = radius+0.33*sqrt(1-across*across)
+		var pos = Vector3(across*breadth,(1.02+edge*sin(a))*height,edge*cos(a)-0.42)
+		pos.y += bank*pos.x
+		foam[i].position = pos
+		foam[i].scale = Vector3.ONE*(0.015+0.125*sin(PI*u)*(0.7+0.3*cos(i)))
+	eyes.position = Vector3(0,(0.09+0.08*lift)*height,0.25)
+	eyes.rotation.z = bank*0.5
+
 func animate_slime(dt):
 	impulse += (-115*bounce-9*impulse)*dt
 	bounce += impulse*dt
@@ -649,18 +688,18 @@ func animate_slime(dt):
 	var squash = clampf(1+bounce+0.045*sin(time*7),0.67,1.42)
 	var height = squash*(0.8+0.2*size_factor)
 	eyes.scale = Vector3(1,height,1)
-	eyes.position.z = 0.09
+	roll_wave(dt,height,squash)
 	shadow.position = wave.position+Vector3(0,0.022,0.45)
 	shadow.scale = Vector3(2.45*size_factor,0.018,3.2)
 	for i in range(blobs.size()):
 		var u = i/17.0
-		var ripple = sin(time*9-i*0.71)
+		var ripple = sin(roll+i*0.52)
 		var previous = wave.position.x if i==0 else trail[i-1]
 		trail[i] = lerpf(trail[i],previous,1-exp(-dt*35))
 		var r = sqrt(1-u*0.97)
-		var y = (1.54*exp(-u*5)+0.33+0.11*ripple)*height
+		var y = (1.22*exp(-u*5)+0.38+0.22*ripple)*height
 		var offset = clampf(trail[i]-wave.position.x,-u*4,u*4)
-		blobs[i].position = Vector3(offset+0.13*u*ripple,0.42*y,3.35*u)
+		blobs[i].position = Vector3(offset+0.13*u*ripple,0.42*y,3.35*u+0.13*cos(roll+i*0.52))
 		blobs[i].scale = Vector3((2.18+0.16*ripple)*r*size_factor/sqrt(squash),y,1.9*r)
 
 func _process(delta):
@@ -684,4 +723,4 @@ func _process(delta):
 	var zoom = smoothstep(0,1.6,pouring) if mode in ["pour","result"] and amount>0 else 0.0
 	camera.position = Vector3(wave.position.x*0.13+shake*sin(time*75),9-zoom*1.3+shake*cos(time*69),9-distance-zoom*4)
 	camera.fov = lerpf(camera.fov,65+speed*0.42-zoom*9,dt*5)
-	value_label.position = camera.unproject_position(wave.position+Vector3(0,2.0,0))-Vector2(265,45)
+	value_label.position = camera.unproject_position(wave.position+Vector3(0,2.48,0))-Vector2(265,45)

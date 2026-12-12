@@ -8,7 +8,6 @@ if not re.fullmatch(r'ca-app-pub-\d{16}~\d{10}',appid) or not re.fullmatch(r'ca-
     raise SystemExit('Missing or malformed AdMob IDs')
 if live and ('3940256099942544' in appid+unit or appid[:27]!=unit[:27]):
     raise SystemExit('Check live IDs')
-print(list(base.rglob('AndroidManifest.xml')))
 manifest = base/'src/main/AndroidManifest.xml'
 if not manifest.exists(): manifest = base/'AndroidManifest.xml'
 txt = manifest.read_text()
@@ -26,7 +25,7 @@ dependencies {
 }
 ''')
 preset = P('export_presets.cfg')
-preset.write_text(preset.read_text().replace('use_gradle_build=false','use_gradle_build=true').replace('export_format=0','''export_format=0
+preset.write_text(preset.read_text().replace('[preset.0]', '[preset.0]\ncustom_features="admob"').replace('use_gradle_build=false','use_gradle_build=true').replace('export_format=0','''export_format=0
 gradle_build/min_sdk="24"
 gradle_build/target_sdk="36"
 permissions/internet=true

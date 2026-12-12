@@ -48,3 +48,18 @@ Renkler, desen ve akış hızı her üretimde yeniden hesaplanır. Sade görün�
 Üç sarı damla toplayınca ekrandaki Gelgit düğmesine dokunun veya boşluk tuşuna basın. Bir sonraki üç damla sırasında engellere doğru sürün. Her kırılan engel 8 altın ve mevcut miktarın %5'i kadar (en az 3 birim) slime verir. Kapılardaki işlemler devam eder. Kazandığınız bölümlerde toplam 10 engel kırınca altın taç otomatik takılır.
 
 Dikenler %18, alçak pres %26, dönen silindir %14, girdap %10 kaybettirir. Pres kalktığında altından geçebilirsiniz. Silindir yana iter, girdap yavaşlatır. Çarpışmayı slime'ın başı belirler. Ekranın dışına uzayan kuyruk engellere takılmaz.
+
+## 0.5.0 · Global Android test
+
+Ana menünün sağ üstünden dil seçilir. Cihaz dili ilk açılışta kullanılır. Desteklenmeyen diller İngilizceye döner. locale_data.gd 40 yerel ayar içerir. Görünüm serileri özel adlarını korur.
+
+GitHub Actions içinde **Android global** iş akışı Godot 4.6.1, Java 17 ve API 36 kullanır. Varsayılan derlemede Google test kimlikleri kullanılır. TestOnly.aab yayın için uygun değildir. Eski **Android APK** iş akışı reklamsızdır.
+
+Bir bölümü kazanınca hazır reklam varsa oyuncu ödülü ikiye katlamayı seçebilir. Ödül yalnızca reklamın kazanım bildirimi gelince verilir. Google UMP izin durumunu denetler. Gerekli bölgelerde menüdeki gizlilik düğmesi tercihleri açar. Gerçek cihazda reklamı tamamlama, erken kapatma, bağlantı kesilmesi, UMP ve sağdan sola yazı yönünü sınayın.
+
+### Yayın öncesi
+
+1. Play Console ve AdMob hesaplarında paket adını com.mesflit.slimetide olarak kullanın. Hedef yaş grubunu ve ülke kapsamını belirleyin. Çocuklara yönelik veya karma kitle için reklam akışını uyarlamadan canlıya geçmeyin.
+2. Google AdMob gizlilik mesajlarını yapılandırın. Erişilebilir gizlilik politikası yayımlayın ve oyun içinden bağlantı verin. Veri güvenliği, reklam, içerik derecelendirmesi ve mağaza görsellerini tamamlayın.
+3. GitHub Actions Variables alanına ADMOB_APP_ID ve ADMOB_UNIT_ID girin. Secrets alanına güvenli şekilde yedeklenmiş yükleme anahtarının base64 içeriğini UPLOAD_KEY_B64, takma adını UPLOAD_ALIAS ve parolasını UPLOAD_PASSWORD olarak ekleyin. Anahtar ile dosyanın parolası aynı olmalıdır. Anahtarı depoya eklemeyin.
+4. Android global iş akışını live seçili olarak elle çalıştırın. İmzalı SlimeTide.aab dosyasını Play Console dahili test kanalında doğrulayın. Sonraki sürümlerde version/code değerini artırın. Bu iş akışı otomatik yayın yapmaz.

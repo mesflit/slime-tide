@@ -74,6 +74,82 @@ var themes = [
 	["152564","6257ee","b783ff","dedcff"]
 ]
 
+const languages = preload("res://locale_data.gd").ROWS
+var words = PackedStringArray()
+var language = "en"
+var lang_button = Button.new()
+var privacy_button = Button.new()
+var bridge
+var activity
+var ad_button
+var ad_clock = 0.0
+
+func use_locale(code):
+	if code=="":
+		code = OS.get_locale().replace("-","_")
+		if code.begins_with("zh") and ("TW" in code or "HK" in code or "Hant" in code):
+			code = "zh_TW"
+	if not languages.has(code):
+		code = code.get_slice("_",0)
+	language = code if languages.has(code) else "en"
+	words = languages[language].split("|")
+	TranslationServer.set_locale(language)
+	quiet.text = words[21]+(" −" if audio.muted else " +")
+	lang_button.text = words[0]+" ▾"
+
+func select_language(code):
+	use_locale(code)
+	save_game()
+	reset()
+	menu()
+
+func language_menu():
+	mode = "language"
+	clear_panel()
+	var scroll = ScrollContainer.new()
+	panel.add_child(scroll)
+	scroll.position = Vector2(-215,-365)
+	scroll.size = Vector2(430,650)
+	var grid = GridContainer.new()
+	grid.columns = 2
+	scroll.add_child(grid)
+	for code in languages:
+		var b = Button.new()
+		b.text = languages[code].get_slice("|",0)
+		b.custom_minimum_size = Vector2(200,68)
+		b.add_theme_font_size_override("font_size",19)
+		b.pressed.connect(select_language.bind(code))
+		grid.add_child(b)
+	button(words[9],312,menu)
+
+func init_ads():
+	if OS.get_name()!="Android" or not Engine.has_singleton("AndroidRuntime"):
+		return
+	if not OS.has_feature("admob"):
+		return
+	bridge = JavaClassWrapper.wrap("com.mesflit.tide.TideAds")
+	if bridge:
+		activity = Engine.get_singleton("AndroidRuntime").getActivity()
+		bridge.begin(activity)
+
+func refresh_ads():
+	if not bridge:
+		return
+	privacy_button.visible = mode=="menu" and bridge.privacyRequired()
+	var extra = bridge.collectReward()
+	if extra>0:
+		coins += extra
+		save_game()
+		audio.play("chime")
+		if is_instance_valid(ad_button):
+			ad_button.text = "+%d %s" % [extra,words[4]]
+			ad_button.disabled = true
+
+func double_reward(reward):
+	if bridge and bridge.available():
+		ad_button.disabled = true
+		bridge.show(activity,reward)
+
 func _ready():
 	var cfg = ConfigFile.new()
 	if cfg.load("user://tide.cfg") == OK:
@@ -107,6 +183,7 @@ func _ready():
 	var layer = CanvasLayer.new()
 	add_child(layer)
 	layer.add_child(ui)
+	ui.layout_direction = Control.LAYOUT_DIRECTION_LTR
 	ui.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	ui.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hud = label(ui,"",25,36)
@@ -124,10 +201,22 @@ func _ready():
 		progress.add_theme_stylebox_override(key,style)
 	ui.add_child(quiet)
 	quiet.position = Vector2(18,42)
-	quiet.size = Vector2(105,54)
+	quiet.size = Vector2(165,54)
+	ui.add_child(lang_button)
+	lang_button.anchor_left = 1
+	lang_button.position = Vector2(ui.size.x-221,42)
+	lang_button.size = Vector2(204,54)
+	lang_button.pressed.connect(language_menu)
+	ui.add_child(privacy_button)
+	privacy_button.hide()
+	privacy_button.position = Vector2(18,104)
+	privacy_button.size = Vector2(180,48)
+	privacy_button.pressed.connect(func(): bridge.settings(activity))
 	quiet.pressed.connect(toggle_sound)
 	audio.muted = cfg.get_value("game","muted",false)
-	quiet.text = "Ses kapalı" if audio.muted else "Ses açık"
+	use_locale(cfg.get_value("game","language",""))
+	init_ads()
+	quiet.text = words[21]+(" −" if audio.muted else " +")
 	value_label = label(ui,"",34,0)
 	ui.add_child(panel)
 	panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
@@ -230,6 +319,7 @@ func animate_tide(dt):
 func save_game():
 	var cfg = ConfigFile.new()
 	cfg.set_value("game","broken",broken_total)
+	cfg.set_value("game","language",language)
 	cfg.set_value("game","level",level)
 	cfg.set_value("game","coins",coins)
 	cfg.set_value("game","owned",owned)
@@ -240,7 +330,7 @@ func save_game():
 
 func toggle_sound():
 	audio.muted = not audio.muted
-	quiet.text = "Ses kapalı" if audio.muted else "Ses açık"
+	quiet.text = words[21]+(" −" if audio.muted else " +")
 	audio.play("pop")
 	save_game()
 
@@ -276,7 +366,7 @@ func sign3(parent,pos,caption):
 	sign_node.position = pos
 	sign_node.text = caption
 	sign_node.font_size = 80
-	sign_node.pixel_size = 0.015
+	sign_node.pixel_size = 0.015 if caption.length()<7 else 0.009
 	sign_node.outline_size = 16
 	sign_node.outline_modulate = INK
 	sign_node.billboard = BaseMaterial3D.BILLBOARD_ENABLED
@@ -364,7 +454,7 @@ func reset():
 		var rim = shape(track,Vector3(3*sin(angle),2.25,z+3*cos(angle)),Vector3(0.61,0.16,0.19),Color.WHITE)
 		rim.rotation.y = angle
 	fill = shape(track,Vector3(0,-0.6,z),Vector3(5.8,0.02,5.8),slime,2)
-	sign3(track,Vector3(0,3.5,z-2),"HEDEF  "+str(course.goal))
+	sign3(track,Vector3(0,3.5,z-2),words[13]+"  "+str(course.goal))
 	update_hud()
 
 func label(parent,caption,font,y):
@@ -372,7 +462,7 @@ func label(parent,caption,font,y):
 	parent.add_child(item)
 	item.text = caption
 	item.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	item.add_theme_font_size_override("font_size",font)
+	item.add_theme_font_size_override("font_size",mini(font,int(870.0/maxi(1,caption.length()))))
 	item.add_theme_color_override("font_outline_color",INK)
 	item.add_theme_constant_override("outline_size",9)
 	item.anchor_left = 0.5
@@ -396,13 +486,17 @@ func button(caption,y,action,accent=false):
 		b.add_theme_stylebox_override(state,box)
 		b.add_theme_color_override("font_"+state+"_color",INK if accent else Color.WHITE)
 	b.add_theme_color_override("font_color",INK if accent else Color.WHITE)
-	b.add_theme_font_size_override("font_size",25)
+	b.add_theme_font_size_override("font_size",mini(25,int(610.0/maxi(1,caption.length()))))
 	b.pressed.connect(action)
+	return b
 
 func clear_panel():
 	for child in panel.get_children():
 		child.queue_free()
 	quiet.visible = mode == "menu"
+	lang_button.visible = quiet.visible
+	privacy_button.text = words[22]
+	privacy_button.hide()
 	hud.visible = mode == "run"
 	progress.visible = hud.visible
 	combo.visible = hud.visible
@@ -414,30 +508,30 @@ func menu():
 	clear_panel()
 	label(panel,"SLIME",82,-365)
 	label(panel,"TIDE",82,-288).modulate = Color("ffe46a")
-	label(panel,"Bölüm %d    •    %d altın" % [level,coins],25,-165)
-	button("OYNA",182,start,true)
-	button("GÖRÜNÜMLER",262,shop)
-	label(panel,"Yana sürükle ve kabı doldur",22,340)
+	label(panel,"%s %d  •  %d %s" % [words[3],level,coins,words[4]],25,-165)
+	button(words[1],182,start,true)
+	button(words[2],262,shop)
+	label(panel,words[5],22,340)
 
 func shop():
 	mode = "shop"
 	clear_panel()
-	label(panel,"Atölye  •  %d altın" % coins,34,-403)
-	label(panel,"Her üretimde yeni bir görünüm",22,-348)
+	label(panel,words[6]+"  •  "+str(coins)+" "+words[4],34,-403)
+	label(panel,words[29],22,-348)
 	for i in range(Skins.COST.size()):
-		button("%d altın   •   %s +" % [Skins.COST[i],Skins.RANK[i]],-274+i*82,offer.bind(i),i==0)
-	button("KOLEKSİYON  •  %d" % (owned.size()+collection.size()),175,library)
-	button("KLASİK RENKLER",253,classic)
-	button("GERİ",331,menu)
+		button("%d %s  •  %s +" % [Skins.COST[i],words[4],words[24+i]],-274+i*82,offer.bind(i),i==0)
+	button(words[7]+"  •  %d" % (owned.size()+collection.size()),175,library)
+	button(words[8],253,classic)
+	button(words[9],331,menu)
 
 func classic():
 	mode = "classic"
 	clear_panel()
-	label(panel,"Klasik  •  %d altın" % coins,32,-386)
+	label(panel,words[8]+"  •  "+str(coins)+" "+words[4],32,-386)
 	for i in range(COLORS.size()):
-		var status = "Seçili" if skin == i else ("Seç" if i in owned else "%d altın" % (i*50))
-		button(NAMES[i]+"   •   "+status,-309+i*77,buy.bind(i),skin == i)
-	button("GERİ",291,shop)
+		var status = "✓" if skin == i else (words[10] if i in owned else str(i*50)+" "+words[4])
+		button(skin_name(i)+"   •   "+status,-309+i*77,buy.bind(i),skin == i)
+	button(words[9],291,shop)
 
 func buy(i):
 	if i not in owned:
@@ -452,19 +546,19 @@ func offer(tier):
 	mode = "offer"
 	clear_panel()
 	var cost = Skins.COST[tier]
-	label(panel,"%d altın  •  Üretim" % cost,34,-386)
-	label(panel,"Bakiye  %d altın" % coins,24,-320)
+	label(panel,words[11]+" • "+str(cost)+" "+words[4],34,-386)
+	label(panel,words[4]+"  "+str(coins),24,-320)
 	for i in range(Skins.RANK.size()):
 		var odds = Skins.ODDS[tier][i]
-		var line = label(panel,"%s     %%%d" % [Skins.RANK[i],odds],27,-247+i*51)
+		var line = label(panel,"%s     %%%d" % [words[24+i],odds],27,-247+i*51)
 		if odds==0:
 			line.modulate.a = 0.5
-	label(panel,"Görünümler yalnızca kozmetiktir",20,145)
+	label(panel,words[29],20,145)
 	if coins>=cost:
-		button("ÜRET  •  %d ALTIN" % cost,214,craft.bind(tier),true)
+		button(words[11]+" • "+str(cost)+" "+words[4],214,craft.bind(tier),true)
 	else:
-		label(panel,"%d altın eksik" % (cost-coins),26,214)
-	button("GERİ",302,shop)
+		label(panel,"−"+str(cost-coins)+" "+words[4],26,214)
+	button(words[9],302,shop)
 
 func craft(tier):
 	if mode!="offer" or coins<Skins.COST[tier]:
@@ -478,7 +572,7 @@ func library(page=0):
 	clear_panel()
 	var total = collection.size()+owned.size()
 	var pages = ceili(total/5.0)
-	label(panel,"Koleksiyon  •  %d / %d" % [page+1,pages],31,-391)
+	label(panel,words[7]+"  •  %d / %d" % [page+1,pages],31,-391)
 	for j in range(5):
 		var k = page*5+j
 		if k>=total:
@@ -486,16 +580,16 @@ func library(page=0):
 		var id = COLORS.size()+collection.size()-1-k if k<collection.size() else owned[k-collection.size()]
 		button(skin_name(id),-315+j*75,equip.bind(id),id==skin)
 	if page>0:
-		button("ÖNCEKİ",110,library.bind(page-1))
+		button(words[9],110,library.bind(page-1))
 	if page+1<pages:
-		button("SONRAKİ",188,library.bind(page+1))
-	button("GERİ",291,shop)
+		button(words[12],188,library.bind(page+1))
+	button(words[9],291,shop)
 
 func skin_name(id):
 	if id<COLORS.size():
-		return NAMES[id]
+		return NAMES[id] if language=="tr" else ["Ocean","Sakura","Mango","Amethyst","Ice","Lemon"][id]
 	var k = id-COLORS.size()
-	return Skins.title(collection[k],k+1)
+	return words[24+collection[k].rank]+" • "+Skins.STYLE[collection[k].pattern]+" #"+str(k+1)
 
 func equip(id,fresh=false):
 	skin = id
@@ -504,11 +598,11 @@ func equip(id,fresh=false):
 	mode = "preview"
 	clear_panel()
 	audio.play("chime",1.25 if fresh else 1.0)
-	label(panel,"YENİ GÖRÜNÜM" if fresh else "SEÇİLDİ",32,-302)
+	label(panel,words[2]+(" +" if fresh else " ✓"),32,-302)
 	label(panel,skin_name(id),30,-231).modulate = Color("ffe46a")
-	label(panel,"%d altın kaldı" % coins,23,-162)
-	button("OYNA",195,start,true)
-	button("ATÖLYE",278,shop)
+	label(panel,str(coins)+" "+words[4],23,-162)
+	button(words[1],195,start,true)
+	button(words[6],278,shop)
 
 func apply_skin():
 	var classic_skin = skin<COLORS.size()
@@ -560,17 +654,17 @@ func start():
 	clear_panel()
 
 func update_hud():
-	hud.text = "Bölüm %d    •    Hedef %d    •    %d/%d" % [level,course.goal,index,course.rows.size()]
+	hud.text = "%s %d • %s %d • %d/%d" % [words[3],level,words[13],course.goal,index,course.rows.size()]
 	value_label.text = str(amount)
 	progress.value = minf(100,100.0*amount/course.goal)
-	combo.text = "Seri ×%d   •   +%d altın" % [streak,bonus] if bonus else "3 damla topla, Gelgit ile engelleri kır"
+	combo.text = "×%d   •   +%d %s" % [streak,bonus,words[4]] if bonus else words[14]
 	power.visible = mode=="run" and index<gates.size() and (index<gates.size()-1 or pickups[index][0].visible)
 	power.disabled = charge<3 or tide>0
-	power.text = "GELGİT  %d/3" % charge
+	power.text = words[15]+"  %d/3" % charge
 	if charge==3:
-		power.text = "GELGİTİ BAŞLAT!"
+		power.text = "▶ "+words[15]+"!"
 	if tide>0:
-		power.text = "ENGELLERİ KIR  •  %d" % tide
+		power.text = words[16]+"  •  %d" % tide
 	power.modulate = Color("ffe265") if tide>0 or charge==3 else Color.WHITE
 
 func _input(event):
@@ -723,26 +817,30 @@ func finish(won):
 	clear_panel()
 	var extra = maxi(0,amount-course.goal)
 	var reward = 25+bonus+mini(30,floori(40.0*extra/course.goal))
-	label(panel,("TAŞTI!" if extra else "HARİKA!") if won else "TEKRAR DENE",49,-315)
+	label(panel,(words[17]+" +" if extra else words[17]) if won else words[18],49,-315)
 	label(panel,"%d / %d" % [amount,course.goal],36,-240)
 	if won:
 		var unlocked = broken_total<10 and broken_total+broken>=10
 		broken_total += broken
+		if bridge and bridge.available():
+			ad_button = button(words[23]+"  •  2× "+words[4],45,double_reward.bind(reward))
+		elif bridge:
+			bridge.retry(activity)
 		coins += reward
 		level += 1
 		save_game()
-		label(panel,"+%d altın" % reward,29,-178)
+		label(panel,"+%d " % reward+words[4],29,-178)
 		if extra:
-			label(panel,"Fazla slime  +%d" % extra,22,-129)
-		label(panel,"TAÇ AÇILDI!" if unlocked else ("Taç için %d/10 engel" % broken_total if broken_total<10 else "Kırılan engel: %d" % broken),22,122)
+			label(panel,"Slime +%d" % extra,22,-129)
+		label(panel,words[20]+" ✓" if unlocked else (words[20]+" %d/10" % broken_total if broken_total<10 else words[16]+" ×%d" % broken),22,122)
 		audio.play("chime",1.5)
 	else:
 		audio.play("drop",0.7)
 		if amount == 0:
 			wave.hide()
 			shadow.hide()
-	button("SONRAKİ BÖLÜM" if won else "YENİDEN",193,start,true)
-	button("ANA MENÜ",274,back)
+	button(words[12] if won else words[18],193,start,true)
+	button(words[19],274,back)
 
 func back():
 	reset()
@@ -872,6 +970,10 @@ func animate_slime(dt):
 		blobs[i].scale = Vector3((2.18+0.16*ripple)*r*size_factor/sqrt(squash),y,maxf(1.9*r,tail_length/26.0))
 
 func _process(delta):
+	ad_clock -= delta
+	if ad_clock<=0:
+		ad_clock = 0.4
+		refresh_ads()
 	var dt = minf(delta,0.05)
 	time += dt
 	if mode=="run":

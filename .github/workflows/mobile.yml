@@ -62,6 +62,14 @@ jobs:
         run: |
           godot --headless --export-debug Android build/SlimeTide.apk
           test -s build/SlimeTide.apk
+          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging build/SlimeTide.apk > /tmp/badging
+          grep "targetSdkVersion:'36'" /tmp/badging
+          grep "package: name='com.mesflit.slimetide'" /tmp/badging
+          unzip -p build/SlimeTide.apk 'classes*.dex' | strings > /tmp/classes
+          grep -F 'Lcom/mesflit/tide/TideAds;' /tmp/classes
+          grep -F 'ca-app-pub-3940256099942544/5224354917' /tmp/classes
+          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump xmltree build/SlimeTide.apk AndroidManifest.xml > /tmp/manifest
+          grep -F 'ca-app-pub-3940256099942544~3347511713' /tmp/manifest
       - name: Play bundle
         env:
           KEY_B64: ${{ secrets.UPLOAD_KEY_B64 }}
@@ -71,15 +79,16 @@ jobs:
           sed -i 's/export_format=0/export_format=1/' export_presets.cfg
           if [ "$LIVE" = true ]; then
             test -n "$KEY_B64" && test -n "$GODOT_ANDROID_KEYSTORE_RELEASE_USER" && test -n "$GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD" || exit 1
-            export GODOT_ANDROID_KEYSTORE_RELEASE="$RUNNER_TEMP/upload.jks"
-            echo "$KEY_B64" | base64 -d > "$GODOT_ANDROID_KEYSTORE_RELEASE"
+            export GODOT_ANDROID_KEYSTORE_RELEASE_PATH="$RUNNER_TEMP/upload.jks"
+            echo "$KEY_B64" | base64 -d > "$GODOT_ANDROID_KEYSTORE_RELEASE_PATH"
             godot --headless --export-release Android build/SlimeTide.aab
             jarsigner -verify build/SlimeTide.aab | grep 'jar verified'
           else
             godot --headless --export-debug Android build/TestOnly.aab
           fi
+          unzip -tq build/*.aab
       - uses: actions/upload-artifact@v4
-        if: always()
+        if: success()
         with:
           name: SlimeTide-global-${{ github.run_number }}
           path: |

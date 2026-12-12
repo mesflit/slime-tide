@@ -9,6 +9,20 @@ func simulate():
 	var game = load("res://main.tscn").instantiate()
 	root.add_child(game)
 	game.set_process(false)
+	for code in game.languages:
+		game.use_locale(code)
+		assert(game.words.size()==30 and not game.words.has(""))
+		game.menu()
+		game.shop()
+		game.offer(1)
+		game.classic()
+		game.library()
+		game.update_hud()
+		await process_frame
+	game.use_locale("unknown")
+	assert(game.language=="en")
+	game.select_language("tr")
+	print("LANGUAGES ",game.languages.size())
 	var high = -INF
 	var low = INF
 	for step in range(120):

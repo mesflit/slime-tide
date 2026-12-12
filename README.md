@@ -4,7 +4,7 @@ Godot 4.4.1 ile project.godot dosyasını açıp F5'e basın. Android'de parmağ
 
 20 birimle başlayın. Bölme aşağı yuvarlanır. Sıfıra düşerseniz bölüm biter. Kabın hedefini tutturduğunuzda en az 25 altın kazanırsınız. Bölüm, altın ve görünümler cihazdaki user://tide.cfg dosyasında tutulur.
 
-Bölümler numaradan üretilir. Her işlem monoton olduğundan her sırada en yüksek sonucu tutmak, ulaşılabilecek en yüksek son miktarı verir. Hedef bunun %67'sinden başlayıp %98'ine kadar yükselir. Kapı sayısı 5'ten 14'e, hız 5,8'den 10,8'e kadar çıkar. Sabit bir son bölüm yoktur. Rastgele sayı dizisi 2.147.483.646 tohumdan sonra tekrar eder.
+Bölümler numaradan üretilir. Her işlem monoton olduğundan her sırada en yüksek sonucu tutmak, ulaşılabilecek en yüksek son miktarı verir. Hedef bunun %67'sinden başlayıp %98'ine kadar yükselir. Kapı sayısı 22'den 42'ye, hız 5,8'den 10,8'e kadar çıkar. Sabit bir son bölüm yoktur. Rastgele sayı dizisi 2.147.483.646 tohumdan sonra tekrar eder.
 
 ## Android
 
@@ -27,3 +27,18 @@ Simülasyon testini kayıt dosyanızdan ayrı çalıştırın.
 ```sh
 SLIME_TEST=1 XDG_DATA_HOME="$(mktemp -d)" timeout 45 godot --headless --script res://play_test.gd
 ```
+
+## 0.3.0
+
+Kapılar arasında 13,5 birim vardır. İlk bölüm 22 kapılıdır. Her bölümde bir kapı eklenir ve 21. bölümden itibaren 42 kapı bulunur. Bonus almadan yapılan simülasyonlarda tam bir koşu yaklaşık 42–57 saniye sürer.
+
+Atölyede oyun içi altın harcayarak yeni bir görünüm üretirsiniz. Her satırda 100 eş olasılıklı sonuç, aşağıdaki yüzdelere göre sınıflara ayrılır.
+
+| Altın | Sade | Nadir | Destansı | Efsanevi | Kozmik |
+|---:|---:|---:|---:|---:|---:|
+| 50 | 65 | 25 | 8 | 2 | 0 |
+| 150 | 0 | 60 | 28 | 10 | 2 |
+| 400 | 0 | 0 | 57 | 33 | 10 |
+| 1000 | 0 | 0 | 0 | 60 | 40 |
+
+Renkler, desen ve akış hızı her üretimde yeniden hesaplanır. Sade görünümde renk geçişi, Nadir sınıfta hareket, Destansı sınıfta parlama, Efsanevi sınıfta yıldızlar ve Kozmik sınıfta dönen gökkuşağı efekti eklenir. Görünümler kapı matematiğini değiştirmez. Klasik görünümler ve üretilenler koleksiyondan yeniden seçilebilir.

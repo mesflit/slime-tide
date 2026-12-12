@@ -16,7 +16,7 @@ static func generate(level):
 	var seed_value = 1 + (level % 2147483646)
 	var rows = []
 	var best = 20
-	var count = mini(14, 5 + floori(level / 2.0))
+	var count = mini(42, 22 + level - 1)
 	for i in range(count):
 		seed_value = seed_value * 48271 % 2147483647
 		var a = [0, 4 + seed_value % 17]
@@ -24,7 +24,7 @@ static func generate(level):
 		var mode = seed_value % 6
 		if level >= 2 and mode == 0:
 			b = [0, a[1] + 3]
-		if level >= 2 and mode == 1:
+		if level >= 2 and mode == 1 and best < 3500:
 			b = [2, 2]
 		if level >= 3 and mode == 2 and best > 24:
 			a = [3, 2]

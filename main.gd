@@ -4,7 +4,11 @@ const Course = preload("res://course.gd")
 const COLORS = ["13e9cd","ff659c","ffb52e","ae79ff","79e4ff","a4ec40"]
 const NAMES = ["Okyanus","Sakura","Mango","Ametist","Buz","Limon"]
 const INK = Color("162552")
-const STEP = 11.0
+const STEP = 13.5
+const Skins = preload("res://skins.gd")
+var collection = []
+var bands = []
+var sparks = []
 var level = 1
 var coins = 0
 var owned = [0]
@@ -61,11 +65,13 @@ func _ready():
 		level = cfg.get_value("game","level",1)
 		coins = cfg.get_value("game","coins",0)
 		owned = cfg.get_value("game","owned",[0])
+		collection = cfg.get_value("game","collection",[])
 		skin = cfg.get_value("game","skin",0)
 	add_child(track)
 	add_child(wave)
 	add_child(camera)
 	add_child(audio)
+	camera.far = 84
 	camera.fov = 68
 	camera.rotation_degrees.x = -36
 	var env = Environment.new()
@@ -116,8 +122,11 @@ func _ready():
 	wave.add_child(eyes)
 	shadow = shape(self,Vector3.ZERO,Vector3.ONE,Color(0.08,0.12,0.34,0.22),2)
 	for i in range(18):
+		bands.append(slime.duplicate())
 		trail.append(0.0)
 		blobs.append(shape(wave,Vector3.ZERO,Vector3.ONE,slime,1))
+	for i in range(10):
+		sparks.append(shape(wave,Vector3.ZERO,Vector3.ONE,Color("fff4ab"),1))
 	for side in [-1,1]:
 		shape(eyes,Vector3(side*0.33,1.15,0.55),Vector3(0.27,0.36,0.24),INK,1)
 		shape(eyes,Vector3(side*0.33,1.23,0.65),Vector3.ONE*0.1,Color.WHITE,1)
@@ -130,6 +139,7 @@ func save_game():
 	cfg.set_value("game","coins",coins)
 	cfg.set_value("game","owned",owned)
 	cfg.set_value("game","skin",skin)
+	cfg.set_value("game","collection",collection)
 	cfg.set_value("game","muted",audio.muted)
 	cfg.save("user://tide.cfg")
 
@@ -206,7 +216,7 @@ func reset():
 	wave.position = Vector3.ZERO
 	wave.scale = Vector3.ONE
 	wave.show()
-	slime.albedo_color = Color(COLORS[skin])
+	apply_skin()
 	var length = STEP*(course.rows.size()+1)
 	var palette = themes[int((level-1)/3.0)%3]
 	var sea = ShaderMaterial.new()
@@ -218,7 +228,7 @@ func reset():
 	shape(track,Vector3(0,-0.32,3-length/2),Vector3(8,0.64,length+6),Color(palette[3]))
 	for side in [-1,1]:
 		shape(track,Vector3(side*4,0,3-length/2),Vector3(0.18,0.35,length+6),Color.WHITE)
-		for j in range(16):
+		for j in range(ceili(length/10)+1):
 			shape(track,Vector3(side*(8+3*sin(j*4.1)), -1.9,-j*10),Vector3(3,2+j%4,3),Color(palette[2]),1)
 			shape(track,Vector3(side*4,0.17,-j*10),Vector3(0.24,0.08,3),Color(palette[0]))
 	for j in range(int(length/2)):
@@ -311,11 +321,22 @@ func menu():
 func shop():
 	mode = "shop"
 	clear_panel()
-	label(panel,"Mağaza   •   %d altın" % coins,32,-386)
+	label(panel,"Atölye  •  %d altın" % coins,34,-403)
+	label(panel,"Her üretimde yeni bir görünüm",22,-348)
+	for i in range(Skins.COST.size()):
+		button("%d altın   •   %s +" % [Skins.COST[i],Skins.RANK[i]],-274+i*82,offer.bind(i),i==0)
+	button("KOLEKSİYON  •  %d" % (owned.size()+collection.size()),175,library)
+	button("KLASİK RENKLER",253,classic)
+	button("GERİ",331,menu)
+
+func classic():
+	mode = "classic"
+	clear_panel()
+	label(panel,"Klasik  •  %d altın" % coins,32,-386)
 	for i in range(COLORS.size()):
 		var status = "Seçili" if skin == i else ("Seç" if i in owned else "%d altın" % (i*50))
 		button(NAMES[i]+"   •   "+status,-309+i*77,buy.bind(i),skin == i)
-	button("GERİ",291,menu)
+	button("GERİ",291,shop)
 
 func buy(i):
 	if i not in owned:
@@ -324,11 +345,111 @@ func buy(i):
 			return
 		coins -= i*50
 		owned.append(i)
-	skin = i
-	slime.albedo_color = Color(COLORS[i])
+	equip(i)
+
+func offer(tier):
+	mode = "offer"
+	clear_panel()
+	var cost = Skins.COST[tier]
+	label(panel,"%d altın  •  Üretim" % cost,34,-386)
+	label(panel,"Bakiye  %d altın" % coins,24,-320)
+	for i in range(Skins.RANK.size()):
+		var odds = Skins.ODDS[tier][i]
+		var line = label(panel,"%s     %%%d" % [Skins.RANK[i],odds],27,-247+i*51)
+		if odds==0:
+			line.modulate.a = 0.5
+	label(panel,"Görünümler yalnızca kozmetiktir",20,145)
+	if coins>=cost:
+		button("ÜRET  •  %d ALTIN" % cost,214,craft.bind(tier),true)
+	else:
+		label(panel,"%d altın eksik" % (cost-coins),26,214)
+	button("GERİ",302,shop)
+
+func craft(tier):
+	if mode!="offer" or coins<Skins.COST[tier]:
+		return
+	coins -= Skins.COST[tier]
+	collection.append(Skins.generate(tier,collection.size()+1))
+	equip(COLORS.size()+collection.size()-1,true)
+
+func library(page=0):
+	mode = "library"
+	clear_panel()
+	var total = collection.size()+owned.size()
+	var pages = ceili(total/5.0)
+	label(panel,"Koleksiyon  •  %d / %d" % [page+1,pages],31,-391)
+	for j in range(5):
+		var k = page*5+j
+		if k>=total:
+			break
+		var id = COLORS.size()+collection.size()-1-k if k<collection.size() else owned[k-collection.size()]
+		button(skin_name(id),-315+j*75,equip.bind(id),id==skin)
+	if page>0:
+		button("ÖNCEKİ",110,library.bind(page-1))
+	if page+1<pages:
+		button("SONRAKİ",188,library.bind(page+1))
+	button("GERİ",291,shop)
+
+func skin_name(id):
+	if id<COLORS.size():
+		return NAMES[id]
+	var k = id-COLORS.size()
+	return Skins.title(collection[k],k+1)
+
+func equip(id,fresh=false):
+	skin = id
+	apply_skin()
 	save_game()
-	audio.play("chime")
-	shop()
+	mode = "preview"
+	clear_panel()
+	audio.play("chime",1.25 if fresh else 1.0)
+	label(panel,"YENİ GÖRÜNÜM" if fresh else "SEÇİLDİ",32,-302)
+	label(panel,skin_name(id),30,-231).modulate = Color("ffe46a")
+	label(panel,"%d altın kaldı" % coins,23,-162)
+	button("OYNA",195,start,true)
+	button("ATÖLYE",278,shop)
+
+func apply_skin():
+	var classic_skin = skin<COLORS.size()
+	for i in range(blobs.size()):
+		blobs[i].material_override = slime if classic_skin else bands[i]
+	if classic_skin:
+		slime.albedo_color = Color(COLORS[skin])
+	else:
+		var data = collection[skin-COLORS.size()]
+		slime.albedo_color = Color.from_hsv(data.hue,0.83,1)
+		for mat in bands:
+			mat.emission_enabled = data.rank>=2
+			mat.metallic = 0.08+data.rank*0.09
+			mat.rim = 0.45+data.rank*0.13
+	animate_skin()
+
+func animate_skin():
+	var data = null if skin<COLORS.size() else collection[skin-COLORS.size()]
+	var count = 0
+	if data!=null:
+		var phase = time*data.rate
+		for i in range(bands.size()):
+			var t = i/17.0
+			var f = t
+			if data.rank>=1:
+				f = 0.5+0.5*sin(phase*2+t*(4+data.pattern))
+			var hue = data.hue+data.shift*f
+			if data.rank==4:
+				hue += phase*0.1+0.48*t
+			var tint = Color.from_hsv(fposmod(hue,1),0.74+0.18*f,1)
+			bands[i].albedo_color = tint
+			if data.rank>=2:
+				bands[i].emission = tint*(0.18+0.13*f)
+		if data.rank>=3:
+			count = 5 if data.rank==3 else 10
+	for i in range(sparks.size()):
+		var star = sparks[i]
+		star.visible = i<count
+		if i<count:
+			var a = time*1.8+TAU*i/count
+			star.position = Vector3(cos(a)*1.35*size_factor,0.95+0.6*sin(3*a+time),1.22+1.58*sin(a))
+			star.scale = Vector3.ONE*(0.09+0.055*sin(a*5+time))
 
 func start():
 	reset()
@@ -459,7 +580,7 @@ func run_step(dt):
 	destination = clampf(destination+Input.get_axis("ui_left","ui_right")*dt*14,-2.6,2.6)
 	velocity += ((destination-wave.position.x)*220-velocity*25)*dt
 	wave.position.x = clampf(wave.position.x+velocity*dt,-2.7,2.7)
-	var target_speed = minf(10.8,6.4+level*0.22+index*0.33+minf(streak*0.2,0.6))
+	var target_speed = minf(10.8,6.4+level*0.22+index*0.115+minf(streak*0.2,0.6))
 	speed = move_toward(speed,target_speed,dt*3)
 	distance += dt*speed
 	wave.position.z = -distance
@@ -551,6 +672,7 @@ func _process(delta):
 		pour_step(dt)
 	if wave.visible:
 		animate_slime(dt)
+		animate_skin()
 	animate_drops(dt)
 	for i in range(index,mini(index+3,pickups.size())):
 		var gem = pickups[i][0]

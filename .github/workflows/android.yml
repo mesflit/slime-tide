@@ -1,0 +1,32 @@
+name: Android APK
+on: [push, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    container: barichello/godot-ci:4.4.1
+    env:
+      HOME: /root
+    steps:
+      - uses: actions/checkout@v4
+      - name: Prepare Godot
+        run: |
+          godot --headless --import
+      - name: Test levels and launch scene
+        run: |
+          godot --headless --script res://test.gd
+          godot --headless --quit-after 10 > launch.log 2>&1
+          cat launch.log
+          if grep -E 'SCRIPT ERROR|ERROR:' launch.log; then exit 1; fi
+          rm launch.log
+      - name: Export APK
+        run: |
+          mkdir -p build
+          godot --headless --export-debug Android build/SlimeTide.apk
+          test -s build/SlimeTide.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SlimeTide-Android
+          path: build/SlimeTide.apk
+          if-no-files-found: error

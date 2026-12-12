@@ -16,21 +16,21 @@ static func generate(level):
 	var seed_value = 1 + (level % 2147483646)
 	var rows = []
 	var best = 20
-	var count = mini(12, 4 + floori(level / 3.0))
+	var count = mini(14, 5 + floori(level / 2.0))
 	for i in range(count):
 		seed_value = seed_value * 48271 % 2147483647
 		var a = [0, 4 + seed_value % 17]
 		var b = [1, 3 + seed_value % 13]
 		var mode = seed_value % 6
-		if level >= 3 and mode == 0:
+		if level >= 2 and mode == 0:
 			b = [0, a[1] + 3]
-		if level >= 4 and mode == 1:
+		if level >= 2 and mode == 1:
 			b = [2, 2]
-		if level >= 6 and mode == 2 and best > 24:
+		if level >= 3 and mode == 2 and best > 24:
 			a = [3, 2]
-		if level >= 8 and mode == 3 and best > 30:
+		if level >= 4 and mode == 3 and best > 30:
 			a = [1, 16 + seed_value % 10]
-		if level >= 10 and mode == 4 and best < 100:
+		if level >= 5 and mode == 4 and best < 100:
 			a = [0, best + seed_value % 9 - 4]
 			b = [2, 2]
 			if a[1] == best:
@@ -40,5 +40,5 @@ static func generate(level):
 		else:
 			rows.append([b,a])
 		best = maxi(apply(best,a), apply(best,b))
-	var percent = mini(98, 55 + level * 2)
+	var percent = mini(98, 64 + level * 3)
 	return {"rows":rows, "goal":maxi(1, floori(best * percent / 100.0)), "best":best}

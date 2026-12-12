@@ -16,6 +16,11 @@ jobs:
       - name: Test levels and launch scene
         run: |
           godot --headless --script res://test.gd
+          SLIME_TEST=1 XDG_DATA_HOME="$(mktemp -d)" timeout 45 godot --headless --script res://play_test.gd > simulation.log 2>&1 || { cat simulation.log; exit 1; }
+          cat simulation.log
+          grep -q "^PASS" simulation.log
+          if grep -E "SCRIPT ERROR|ERROR:" simulation.log; then exit 1; fi
+          rm simulation.log
           godot --headless --quit-after 10 > launch.log 2>&1
           cat launch.log
           if grep -E 'SCRIPT ERROR|ERROR:' launch.log; then exit 1; fi
